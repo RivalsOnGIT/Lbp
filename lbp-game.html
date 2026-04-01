@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>CraftWorld — A LittleBigPlanet-Style Platformer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700;800&display=swap');
+
+  :root {
+    --col-bg: #1a0a2e;
+    --col-primary: #ff6b6b;
+    --col-secondary: #ffd93d;
+    --col-accent: #6bcb77;
+    --col-blue: #4d96ff;
+    --col-ui-bg: rgba(20,10,50,0.85);
+    --col-ui-border: rgba(255,255,255,0.15);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--col-bg);
+    font-family: 'Nunito', sans-serif;
+    overflow: hidden;
+    width: 100vw; height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #gameCanvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    touch-action: none;
+  }
+
+  /* ─── HUD ─── */
+  #hud {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 14px 18px;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .hud-panel {
+    background: var(--col-ui-bg);
+    border: 1px solid var(--col-ui-border);
+    border-radius: 16px;
+    padding: 8px 16px;
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font-family: 'Fredoka One', cursive;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .hud-panel .icon { font-size: 20px; }
+  .hud-score { color: var(--col-secondary); }
+  .hud-lives { color: var(--col-primary); }
+  .hud-stars { color: #ffd93d; font-size: 14px; }
+
+  /* ─── PLATFORM TOGGLE ─── */
+  #platform-toggle {
+    position: fixed;
+    top: 14px; right: 18px;
+    z-index: 100;
+    pointer-events: all;
+  }
+
+  .toggle-wrapper {
+    background: var(--col-ui-bg);
+    border: 1px solid var(--col-ui-border);
+    border-radius: 50px;
+    padding: 5px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  }
+
+  .toggle-btn {
+    font-family: 'Fredoka One', cursive;
+    font-size: 14px;
+    padding: 6px 14px;
+    border-radius: 40px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    color: rgba(255,255,255,0.5);
+    background: transparent;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .toggle-btn.active {
+    background: linear-gradient(135deg, var(--col-primary), #ff8e53);
+    color: #fff;
+    box-shadow: 0 2px 12px rgba(255,107,107,0.5);
+  }
+
+  .toggle-btn:hover:not(.active) {
+    color: rgba(255,255,255,0.8);
+    background: rgba(255,255,255,0.08);
+  }
+
+  /* ─── MOBILE CONTROLS ─── */
+  #mobile-controls {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    pointer-events: none;
+    z-index: 20;
+    display: none;
+    padding: 16px 20px 28px;
+  }
+
+  #mobile-controls.visible { display: flex; justify-content: space-between; align-items: flex-end; }
+
+  .dpad {
+    display: grid;
+    grid-template-columns: 52px 52px 52px;
+    grid-template-rows: 52px 52px 52px;
+    gap: 4px;
+    pointer-events: all;
+  }
+
+  .dpad-btn {
+    background: rgba(255,255,255,0.12);
+    border: 2px solid rgba(255,255,255,0.2);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    cursor: pointer;
+    transition: background 0.1s, transform 0.1s;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+    backdrop-filter: blur(4px);
+  }
+
+  .dpad-btn:active, .dpad-btn.pressed {
+    background: rgba(255,107,107,0.4);
+    border-color: var(--col-primary);
+    transform: scale(0.92);
+  }
+
+  .dpad-center { grid-column: 2; grid-row: 2; background: transparent; border: none; pointer-events: none; }
+
+  .action-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: flex-end;
+    pointer-events: all;
+  }
+
+  .action-row { display: flex; gap: 10px; }
+
+  .action-btn {
+    width: 60px; height: 60px;
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-family: 'Fredoka One', cursive;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+    transition: transform 0.1s, opacity 0.1s;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .action-btn:active, .action-btn.pressed {
+    transform: scale(0.88);
+    opacity: 0.85;
+  }
+
+  .btn-jump {
+    background: radial-gradient(circle at 40% 35%, #6bcb77, #3a8c45);
+    box-shadow: 0 4px 14px rgba(107,203,119,0.5);
+    color: #fff;
+    font-size: 24px;
+    width: 72px; height: 72px;
+  }
+
+  .btn-run {
+    background: radial-gradient(circle at 40% 35%, #4d96ff, #1a5fb4);
+    box-shadow: 0 4px 14px rgba(77,150,255,0.5);
+    color: #fff;
+    font-size: 11px;
+  }
+
+  .btn-camera-l, .btn-camera-r {
+    background: radial-gradient(circle at 40% 35%, #ffd93d, #e6a800);
+    box-shadow: 0 3px 10px rgba(255,217,61,0.4);
+    color: #333;
+    font-size: 18px;
+    width: 50px; height: 50px;
+  }
+
+  /* ─── PC CONTROLS OVERLAY ─── */
+  #pc-controls-overlay {
+    position: fixed;
+    bottom: 18px; left: 18px;
+    z-index: 20;
+    pointer-events: none;
+  }
+
+  .controls-legend {
+    background: var(--col-ui-bg);
+    border: 1px solid var(--col-ui-border);
+    border-radius: 16px;
+    padding: 12px 16px;
+    backdrop-filter: blur(8px);
+    color: rgba(255,255,255,0.7);
+    font-size: 12px;
+    max-width: 220px;
+  }
+
+  .controls-legend h3 {
+    font-family: 'Fredoka One', cursive;
+    color: var(--col-secondary);
+    font-size: 14px;
+    margin-bottom: 8px;
+  }
+
+  .key-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+
+  .key {
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-family: 'Fredoka One', cursive;
+    font-size: 11px;
+    color: #fff;
+    min-width: 28px;
+    text-align: center;
+  }
+
+  /* ─── START SCREEN ─── */
+  #start-screen {
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(135deg, #1a0a2e 0%, #0d1b4b 50%, #1a0a2e 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    gap: 24px;
+  }
+
+  .title-wrap {
+    text-align: center;
+  }
+
+  .game-title {
+    font-family: 'Fredoka One', cursive;
+    font-size: clamp(42px, 8vw, 88px);
+    background: linear-gradient(135deg, #ff6b6b, #ffd93d, #6bcb77, #4d96ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 30px rgba(255,107,107,0.3));
+    line-height: 1;
+    animation: titlePulse 3s ease-in-out infinite;
+  }
+
+  .game-subtitle {
+    font-family: 'Nunito', sans-serif;
+    color: rgba(255,255,255,0.5);
+    font-size: 16px;
+    margin-top: 8px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+
+  @keyframes titlePulse {
+    0%, 100% { filter: drop-shadow(0 0 20px rgba(255,107,107,0.3)); }
+    50% { filter: drop-shadow(0 0 40px rgba(77,150,255,0.5)); }
+  }
+
+  .floating-sackboy {
+    font-size: 80px;
+    animation: float 2.5s ease-in-out infinite;
+    filter: drop-shadow(0 10px 20px rgba(0,0,0,0.5));
+  }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0px) rotate(-3deg); }
+    50% { transform: translateY(-16px) rotate(3deg); }
+  }
+
+  .start-btn {
+    font-family: 'Fredoka One', cursive;
+    font-size: 22px;
+    padding: 16px 48px;
+    background: linear-gradient(135deg, #ff6b6b, #ff8e53);
+    color: #fff;
+    border: none;
+    border-radius: 50px;
+    cursor: pointer;
+    box-shadow: 0 6px 28px rgba(255,107,107,0.5), 0 0 0 0 rgba(255,107,107,0.4);
+    animation: btnPulse 2s ease infinite;
+    transition: transform 0.15s;
+  }
+
+  .start-btn:hover { transform: scale(1.06); }
+
+  @keyframes btnPulse {
+    0%, 100% { box-shadow: 0 6px 28px rgba(255,107,107,0.5), 0 0 0 0 rgba(255,107,107,0.3); }
+    50% { box-shadow: 0 6px 28px rgba(255,107,107,0.5), 0 0 0 14px rgba(255,107,107,0); }
+  }
+
+  .start-hint {
+    font-family: 'Nunito', sans-serif;
+    color: rgba(255,255,255,0.4);
+    font-size: 14px;
+  }
+
+  /* ─── COLLECT TOAST ─── */
+  .collect-toast {
+    position: fixed;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-20px);
+    background: linear-gradient(135deg, #ffd93d, #ff8e53);
+    color: #fff;
+    font-family: 'Fredoka One', cursive;
+    font-size: 20px;
+    padding: 8px 24px;
+    border-radius: 40px;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 150;
+    transition: opacity 0.2s, transform 0.2s;
+    box-shadow: 0 4px 20px rgba(255,217,61,0.5);
+  }
+
+  .collect-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* ─── WIN SCREEN ─── */
+  #win-screen {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    gap: 20px;
+    backdrop-filter: blur(6px);
+  }
+
+  #win-screen.visible { display: flex; }
+
+  .win-title {
+    font-family: 'Fredoka One', cursive;
+    font-size: clamp(40px, 7vw, 80px);
+    background: linear-gradient(135deg, #ffd93d, #6bcb77);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .win-stars {
+    font-size: 50px;
+    letter-spacing: 8px;
+    animation: starSpin 1s ease-out;
+  }
+
+  @keyframes starSpin {
+    0% { transform: scale(0) rotate(-180deg); opacity: 0; }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+
+  .replay-btn {
+    font-family: 'Fredoka One', cursive;
+    font-size: 20px;
+    padding: 14px 40px;
+    background: linear-gradient(135deg, #6bcb77, #3a8c45);
+    color: #fff;
+    border: none;
+    border-radius: 50px;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(107,203,119,0.5);
+    transition: transform 0.15s;
+  }
+
+  .replay-btn:hover { transform: scale(1.05); }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- START SCREEN -->
+<div id="start-screen">
+  <div class="floating-sackboy">🧸</div>
+  <div class="title-wrap">
+    <div class="game-title">CraftWorld</div>
+    <div class="game-subtitle">A Handcrafted Adventure</div>
+  </div>
+  <button class="start-btn" id="startBtn">▶ Play Now</button>
+  <div class="start-hint">Collect all ⭐ stars to win!</div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div style="display:flex; gap:10px; flex-direction:column;">
+    <div class="hud-panel">
+      <span class="icon">⭐</span>
+      <span class="hud-score" id="scoreDisplay">0 / 5</span>
+    </div>
+    <div class="hud-panel" style="font-size:14px;">
+      <span class="icon">❤️</span>
+      <span class="hud-lives" id="livesDisplay">3</span>
+    </div>
+  </div>
+</div>
+
+<!-- PLATFORM TOGGLE -->
+<div id="platform-toggle">
+  <div class="toggle-wrapper">
+    <button class="toggle-btn active" id="btnPC" onclick="setPlatform('pc')">🖥 PC</button>
+    <button class="toggle-btn" id="btnMobile" onclick="setPlatform('mobile')">📱 Mobile</button>
+  </div>
+</div>
+
+<!-- PC CONTROLS LEGEND -->
+<div id="pc-controls-overlay">
+  <div class="controls-legend">
+    <h3>🎮 Controls</h3>
+    <div class="key-row"><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span><span>or Arrow Keys — Move</span></div>
+    <div class="key-row"><span class="key">Space</span><span>— Jump (hold longer = higher)</span></div>
+    <div class="key-row"><span class="key">Shift</span><span>— Sprint</span></div>
+    <div class="key-row"><span class="key">Q</span><span class="key">E</span><span>— Rotate Camera</span></div>
+    <div class="key-row"><span class="key">R</span><span>— Reset / Respawn</span></div>
+  </div>
+</div>
+
+<!-- MOBILE CONTROLS -->
+<div id="mobile-controls">
+  <!-- D-pad -->
+  <div class="dpad">
+    <div></div>
+    <div class="dpad-btn" id="btn-up" data-action="up">▲</div>
+    <div></div>
+    <div class="dpad-btn" id="btn-left" data-action="left">◀</div>
+    <div class="dpad-center"></div>
+    <div class="dpad-btn" id="btn-right" data-action="right">▶</div>
+    <div></div>
+    <div class="dpad-btn" id="btn-down" data-action="down">▼</div>
+    <div></div>
+  </div>
+
+  <!-- Action Buttons -->
+  <div class="action-buttons">
+    <div class="action-row">
+      <button class="action-btn btn-camera-l" id="btn-caml" data-action="camleft">◁</button>
+      <button class="action-btn btn-camera-r" id="btn-camr" data-action="camright">▷</button>
+    </div>
+    <div class="action-row">
+      <button class="action-btn btn-run" id="btn-run" data-action="run">🏃<br>RUN</button>
+      <button class="action-btn btn-jump" id="btn-jump" data-action="jump">⬆<br>JUMP</button>
+    </div>
+  </div>
+</div>
+
+<!-- WIN SCREEN -->
+<div id="win-screen">
+  <div class="win-stars" id="winStars">⭐⭐⭐⭐⭐</div>
+  <div class="win-title">Level Clear!</div>
+  <button class="replay-btn" onclick="restartGame()">🔄 Play Again</button>
+</div>
+
+<!-- COLLECT TOAST -->
+<div class="collect-toast" id="collectToast">⭐ +1 Star!</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════
+//  CRAFTWORLD — Main Game Script
+// ═══════════════════════════════════════════════════════
+
+const canvas = document.getElementById('gameCanvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x1a0a2e);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x1a0a2e, 30, 80);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+
+// ── Resize
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ─────────────────────────────────────────────────
+//  INPUT STATE
+// ─────────────────────────────────────────────────
+const keys = {
+  left: false, right: false, forward: false, back: false,
+  jump: false, sprint: false, camLeft: false, camRight: false,
+  jumpPressed: false
+};
+
+// PC keyboard
+document.addEventListener('keydown', e => {
+  if (!gameRunning) return;
+  switch (e.code) {
+    case 'KeyA': case 'ArrowLeft':  keys.left = true; break;
+    case 'KeyD': case 'ArrowRight': keys.right = true; break;
+    case 'KeyW': case 'ArrowUp':    keys.forward = true; break;
+    case 'KeyS': case 'ArrowDown':  keys.back = true; break;
+    case 'Space': if (!keys.jump) { keys.jump = true; keys.jumpPressed = true; } e.preventDefault(); break;
+    case 'ShiftLeft': case 'ShiftRight': keys.sprint = true; break;
+    case 'KeyQ': keys.camLeft = true; break;
+    case 'KeyE': keys.camRight = true; break;
+    case 'KeyR': respawnPlayer(); break;
+  }
+});
+document.addEventListener('keyup', e => {
+  switch (e.code) {
+    case 'KeyA': case 'ArrowLeft':  keys.left = false; break;
+    case 'KeyD': case 'ArrowRight': keys.right = false; break;
+    case 'KeyW': case 'ArrowUp':    keys.forward = false; break;
+    case 'KeyS': case 'ArrowDown':  keys.back = false; break;
+    case 'Space': keys.jump = false; break;
+    case 'ShiftLeft': case 'ShiftRight': keys.sprint = false; break;
+    case 'KeyQ': keys.camLeft = false; break;
+    case 'KeyE': keys.camRight = false; break;
+  }
+});
+
+// Mobile touch buttons
+function setupMobileBtn(id, action) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const onStart = (e) => {
+    e.preventDefault();
+    el.classList.add('pressed');
+    if (action === 'up')       keys.forward = true;
+    if (action === 'down')     keys.back = true;
+    if (action === 'left')     keys.left = true;
+    if (action === 'right')    keys.right = true;
+    if (action === 'jump')     { keys.jump = true; keys.jumpPressed = true; }
+    if (action === 'run')      keys.sprint = true;
+    if (action === 'camleft')  keys.camLeft = true;
+    if (action === 'camright') keys.camRight = true;
+  };
+  const onEnd = (e) => {
+    e.preventDefault();
+    el.classList.remove('pressed');
+    if (action === 'up')       keys.forward = false;
+    if (action === 'down')     keys.back = false;
+    if (action === 'left')     keys.left = false;
+    if (action === 'right')    keys.right = false;
+    if (action === 'jump')     keys.jump = false;
+    if (action === 'run')      keys.sprint = false;
+    if (action === 'camleft')  keys.camLeft = false;
+    if (action === 'camright') keys.camRight = false;
+  };
+  el.addEventListener('touchstart', onStart, { passive: false });
+  el.addEventListener('touchend',   onEnd,   { passive: false });
+  el.addEventListener('touchcancel',onEnd,   { passive: false });
+  el.addEventListener('mousedown', onStart);
+  el.addEventListener('mouseup',   onEnd);
+  el.addEventListener('mouseleave',onEnd);
+}
+
+setupMobileBtn('btn-up', 'up');
+setupMobileBtn('btn-down', 'down');
+setupMobileBtn('btn-left', 'left');
+setupMobileBtn('btn-right', 'right');
+setupMobileBtn('btn-jump', 'jump');
+setupMobileBtn('btn-run', 'run');
+setupMobileBtn('btn-caml', 'camleft');
+setupMobileBtn('btn-camr', 'camright');
+
+// ─────────────────────────────────────────────────
+//  PLATFORM TOGGLE
+// ─────────────────────────────────────────────────
+let platform = 'pc';
+
+function setPlatform(p) {
+  platform = p;
+  document.getElementById('btnPC').classList.toggle('active', p === 'pc');
+  document.getElementById('btnMobile').classList.toggle('active', p === 'mobile');
+  const mc = document.getElementById('mobile-controls');
+  const pc = document.getElementById('pc-controls-overlay');
+  if (p === 'mobile') {
+    mc.classList.add('visible');
+    pc.style.display = 'none';
+  } else {
+    mc.classList.remove('visible');
+    pc.style.display = 'block';
+  }
+}
+
+// Auto-detect mobile
+if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
+  setPlatform('mobile');
+}
+
+// ─────────────────────────────────────────────────
+//  LIGHTING
+// ─────────────────────────────────────────────────
+const ambientLight = new THREE.AmbientLight(0x334466, 0.7);
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff4e0, 1.4);
+sunLight.position.set(15, 30, 10);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+sunLight.shadow.camera.near = 1;
+sunLight.shadow.camera.far = 100;
+sunLight.shadow.camera.left = -30;
+sunLight.shadow.camera.right = 30;
+sunLight.shadow.camera.top = 30;
+sunLight.shadow.camera.bottom = -30;
+sunLight.shadow.bias = -0.001;
+scene.add(sunLight);
+
+const fillLight = new THREE.PointLight(0x4466ff, 0.6, 60);
+fillLight.position.set(-10, 10, -5);
+scene.add(fillLight);
+
+// ─────────────────────────────────────────────────
+//  MATERIALS (Craft / Fabric style)
+// ─────────────────────────────────────────────────
+const MAT = {
+  ground:   new THREE.MeshLambertMaterial({ color: 0x8B5E3C }),
+  platform: new THREE.MeshLambertMaterial({ color: 0xD4956A }),
+  grass:    new THREE.MeshLambertMaterial({ color: 0x5CB85C }),
+  metal:    new THREE.MeshLambertMaterial({ color: 0x7EC8C8 }),
+  wood:     new THREE.MeshLambertMaterial({ color: 0xC8A96E }),
+  bounce:   new THREE.MeshLambertMaterial({ color: 0xFF6B6B }),
+  star:     new THREE.MeshLambertMaterial({ color: 0xFFD700, emissive: 0xFFAA00, emissiveIntensity: 0.4 }),
+  danger:   new THREE.MeshLambertMaterial({ color: 0xFF4444, emissive: 0xAA0000, emissiveIntensity: 0.3 }),
+  sky1:     new THREE.MeshLambertMaterial({ color: 0x3A1F5E }),
+  checkpoint:new THREE.MeshLambertMaterial({ color: 0x6BCB77, emissive: 0x3a8c45, emissiveIntensity: 0.3 }),
+  player:   new THREE.MeshLambertMaterial({ color: 0xF4A460 }),
+  eye:      new THREE.MeshLambertMaterial({ color: 0xFFFFFF }),
+  pupil:    new THREE.MeshLambertMaterial({ color: 0x222222 }),
+  zipper:   new THREE.MeshLambertMaterial({ color: 0xC0C0C0 }),
+};
+
+// ─────────────────────────────────────────────────
+//  SCENE OBJECTS
+// ─────────────────────────────────────────────────
+const platforms = [];
+const stars = [];
+const dangerZones = [];
+const bouncePads = [];
+let checkpoints = [];
+
+function makePlatform(w, h, d, x, y, z, mat, rotY) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const mesh = new THREE.Mesh(geo, mat || MAT.platform);
+  mesh.position.set(x, y, z);
+  if (rotY) mesh.rotation.y = rotY;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  platforms.push({ mesh, w, h, d, x, y, z });
+  return mesh;
+}
+
+function makeStar(x, y, z) {
+  const geo = new THREE.OctahedronGeometry(0.4, 0);
+  const mesh = new THREE.Mesh(geo, MAT.star);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.userData.collected = false;
+  mesh.userData.baseY = y;
+  scene.add(mesh);
+  stars.push(mesh);
+
+  // Glow
+  const glowGeo = new THREE.SphereGeometry(0.6, 8, 8);
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xFFDD44, transparent: true, opacity: 0.12, side: THREE.BackSide });
+  const glow = new THREE.Mesh(glowGeo, glowMat);
+  mesh.add(glow);
+
+  return mesh;
+}
+
+function makeDanger(x, y, z, w, d) {
+  const geo = new THREE.BoxGeometry(w || 2, 0.3, d || 2);
+  const mesh = new THREE.Mesh(geo, MAT.danger);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  scene.add(mesh);
+  dangerZones.push(mesh);
+}
+
+function makeBouncePad(x, y, z) {
+  const geo = new THREE.CylinderGeometry(0.7, 0.7, 0.25, 16);
+  const mesh = new THREE.Mesh(geo, MAT.bounce);
+  mesh.position.set(x, y + 0.125, z);
+  mesh.castShadow = true;
+  scene.add(mesh);
+  bouncePads.push(mesh);
+}
+
+// ── Background geometry (decorative)
+function addBgDecor() {
+  // Background hills/clouds
+  for (let i = 0; i < 12; i++) {
+    const r = 1.5 + Math.random() * 3;
+    const geo = new THREE.SphereGeometry(r, 8, 6);
+    const mat = new THREE.MeshLambertMaterial({
+      color: new THREE.Color().setHSL(0.65 + Math.random() * 0.1, 0.3, 0.25 + Math.random() * 0.1),
+      transparent: true, opacity: 0.6
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(
+      -30 + Math.random() * 60,
+      8 + Math.random() * 10,
+      -25 + Math.random() * 10
+    );
+    scene.add(mesh);
+  }
+
+  // Stars in sky
+  const starGeo = new THREE.BufferGeometry();
+  const starPos = [];
+  for (let i = 0; i < 300; i++) {
+    starPos.push((Math.random() - 0.5) * 150, 10 + Math.random() * 50, -20 + (Math.random() - 0.5) * 60);
+  }
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+  const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.15, transparent: true, opacity: 0.7 });
+  scene.add(new THREE.Points(starGeo, starMat));
+}
+
+// ─────────────────────────────────────────────────
+//  LEVEL LAYOUT
+// ─────────────────────────────────────────────────
+function buildLevel() {
+  // Clear previous
+  platforms.length = 0;
+  stars.length = 0;
+  dangerZones.length = 0;
+  bouncePads.length = 0;
+
+  addBgDecor();
+
+  // === GROUND / START ISLAND ===
+  makePlatform(14, 1, 8,  0, 0, 0, MAT.grass);    // start
+  makePlatform(14, 0.4, 8, 0, 0.25, 0, MAT.ground); // top layer detail
+
+  // Trees (decorative)
+  addTree(4, 0.5, -2);
+  addTree(-4, 0.5, 2);
+
+  // === STEP PLATFORMS ===
+  makePlatform(4, 0.6, 4,  8,  1.5,  0, MAT.wood);
+  makePlatform(4, 0.6, 4, 13,  3.0,  0, MAT.wood);
+  makePlatform(4, 0.6, 4, 18,  4.5,  0, MAT.platform);
+
+  // Danger spikes on gap
+  makeDanger(5.5, 0.15, 0, 2, 4);
+
+  // Bounce pad
+  makeBouncePad(18, 5.1, 0);
+
+  // === HIGH PLATFORM (reached by bounce) ===
+  makePlatform(6, 0.6, 4, 18, 10, 0, MAT.metal);
+  makePlatform(4, 0.6, 4, 24, 10, 0, MAT.metal);
+
+  // === ZIGZAG SECTION ===
+  makePlatform(3, 0.6, 3, 28, 8, -3, MAT.platform);
+  makePlatform(3, 0.6, 3, 28, 6.5, 3, MAT.platform);
+  makePlatform(3, 0.6, 3, 32, 5.0, -3, MAT.platform);
+  makePlatform(3, 0.6, 3, 32, 3.5,  3, MAT.platform);
+
+  // Danger on zigzag platforms
+  makeDanger(28, 9.2, -3, 2, 2);
+  makeDanger(28, 7.7,  3, 2, 2);
+
+  // === MOVING TO FINAL ===
+  makePlatform(5, 0.6, 5, 36, 2.0, 0, MAT.wood);
+  makePlatform(5, 0.6, 5, 42, 2.0, 0, MAT.grass);
+
+  // Bounce at end
+  makeBouncePad(42, 2.6, 0);
+
+  // === FINAL ISLAND ===
+  makePlatform(10, 0.8, 10, 42, 12, 0, MAT.grass);
+  addTree(39, 12.4, -3);
+  addTree(45, 12.4, 3);
+
+  // ── STARS
+  makeStar(0,   1.5,  2);    // start island
+  makeStar(13,  4.5,  0);    // step platform
+  makeStar(24, 11.5,  0);    // high platform
+  makeStar(28,  8.0, -3);    // zigzag 1
+  makeStar(42, 13.5,  0);    // final island
+}
+
+function addTree(x, y, z) {
+  // trunk
+  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.25, 1.2, 8);
+  const trunk = new THREE.Mesh(trunkGeo, MAT.wood);
+  trunk.position.set(x, y + 0.6, z);
+  trunk.castShadow = true;
+  scene.add(trunk);
+  // foliage layers
+  [[1.2, 1.8, 1.8, 1.8], [0.9, 1.4, 1.4, 2.5], [0.6, 1.0, 1.0, 3.1]].forEach(([rx, ry, rz, py]) => {
+    const leafGeo = new THREE.SphereGeometry(rx, 7, 6);
+    const leaf = new THREE.Mesh(leafGeo, MAT.grass);
+    leaf.scale.set(1, ry/rx, rz/rx);
+    leaf.position.set(x, y + py * 0.4, z);
+    leaf.castShadow = true;
+    scene.add(leaf);
+  });
+}
+
+// ─────────────────────────────────────────────────
+//  PLAYER (Sackboy-style)
+// ─────────────────────────────────────────────────
+const playerGroup = new THREE.Group();
+scene.add(playerGroup);
+
+// Body
+const bodyGeo = new THREE.BoxGeometry(0.7, 0.75, 0.5);
+const bodyMesh = new THREE.Mesh(bodyGeo, MAT.player);
+bodyMesh.castShadow = true;
+playerGroup.add(bodyMesh);
+
+// Head
+const headGeo = new THREE.BoxGeometry(0.65, 0.65, 0.6);
+const headMesh = new THREE.Mesh(headGeo, MAT.player);
+headMesh.position.y = 0.7;
+headMesh.castShadow = true;
+playerGroup.add(headMesh);
+
+// Eyes
+[-0.15, 0.15].forEach(xOff => {
+  const eyeGeo = new THREE.SphereGeometry(0.09, 8, 8);
+  const eye = new THREE.Mesh(eyeGeo, MAT.eye);
+  eye.position.set(xOff, 0.72, 0.31);
+  playerGroup.add(eye);
+  const pupilGeo = new THREE.SphereGeometry(0.05, 8, 8);
+  const pupil = new THREE.Mesh(pupilGeo, MAT.pupil);
+  pupil.position.set(xOff, 0.72, 0.365);
+  playerGroup.add(pupil);
+});
+
+// Zipper
+const zipGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.7, 6);
+const zip = new THREE.Mesh(zipGeo, MAT.zipper);
+zip.position.set(0, 0.05, 0.26);
+playerGroup.add(zip);
+
+// Ears
+[-0.38, 0.38].forEach(xOff => {
+  const earGeo = new THREE.SphereGeometry(0.15, 8, 8);
+  const ear = new THREE.Mesh(earGeo, MAT.player);
+  ear.position.set(xOff, 0.78, 0);
+  playerGroup.add(ear);
+});
+
+// Legs
+const legPositions = [[-0.18, -0.55, 0], [0.18, -0.55, 0]];
+const legs = legPositions.map(([lx, ly, lz]) => {
+  const legGeo = new THREE.BoxGeometry(0.22, 0.42, 0.22);
+  const leg = new THREE.Mesh(legGeo, MAT.player);
+  leg.position.set(lx, ly, lz);
+  leg.castShadow = true;
+  playerGroup.add(leg);
+  return leg;
+});
+
+// Arms
+const armPositions = [[-0.5, 0.1, 0], [0.5, 0.1, 0]];
+const arms = armPositions.map(([ax, ay, az], i) => {
+  const armGeo = new THREE.BoxGeometry(0.22, 0.45, 0.22);
+  const arm = new THREE.Mesh(armGeo, MAT.player);
+  arm.position.set(ax, ay, az);
+  arm.castShadow = true;
+  playerGroup.add(arm);
+  return arm;
+});
+
+// ─────────────────────────────────────────────────
+//  GAME STATE
+// ─────────────────────────────────────────────────
+let gameRunning = false;
+let score = 0;
+const TOTAL_STARS = 5;
+let lives = 3;
+let cameraAngle = 0;
+const CAMERA_DIST = 10;
+const CAMERA_HEIGHT = 6;
+
+// Physics
+const playerState = {
+  x: 0, y: 2, z: 0,
+  vx: 0, vy: 0, vz: 0,
+  onGround: false,
+  jumpHeld: 0,
+  facingAngle: 0,
+};
+
+const GRAVITY    = -22;
+const JUMP_INIT  = 7.5;
+const JUMP_EXTRA = 4.5;
+const JUMP_TIME  = 0.18;
+const SPEED_BASE = 6;
+const SPEED_SPRINT = 10;
+const BOUNCE_VEL = 14;
+
+function respawnPlayer() {
+  playerState.x = 0; playerState.y = 3; playerState.z = 0;
+  playerState.vx = 0; playerState.vy = 0; playerState.vz = 0;
+  playerState.onGround = false;
+}
+
+// ─────────────────────────────────────────────────
+//  COLLISION DETECTION (AABB)
+// ─────────────────────────────────────────────────
+const PLAYER_W = 0.7, PLAYER_H = 1.5, PLAYER_D = 0.6;
+
+function checkPlatformCollision(ps, dt) {
+  ps.onGround = false;
+  let onBounce = false;
+
+  // Candidate next positions
+  const nx = ps.x + ps.vx * dt;
+  const ny = ps.y + ps.vy * dt;
+  const nz = ps.z + ps.vz * dt;
+
+  for (const p of platforms) {
+    const { w, h, d, x: px, y: py, z: pz } = p;
+    const hw = w / 2 + PLAYER_W / 2;
+    const hd = d / 2 + PLAYER_D / 2;
+
+    // Horizontal overlap check (xz)
+    const overlapX = Math.abs(nx - px) < hw;
+    const overlapZ = Math.abs(nz - pz) < hd;
+    const overlapXcur = Math.abs(ps.x - px) < hw;
+    const overlapZcur = Math.abs(ps.z - pz) < hd;
+
+    // Top collision (landing)
+    const topY = py + h / 2;
+    const playerBottom = ny;
+    const playerBottomOld = ps.y;
+
+    if (overlapX && overlapZ) {
+      if (ps.vy <= 0 && playerBottomOld >= topY - 0.05 && playerBottom <= topY + 0.1) {
+        ps.y = topY;
+        ps.vy = 0;
+        ps.onGround = true;
+        // Check bounce
+        for (const bp of bouncePads) {
+          if (Math.abs(bp.position.x - px) < 0.5 && Math.abs(bp.position.z - pz) < 0.5) {
+            ps.vy = BOUNCE_VEL;
+            onBounce = true;
+            break;
+          }
+        }
+        continue;
+      }
+    }
+
+    // Side collision X
+    if (overlapXcur && overlapZ) {
+      const bottomOverlap = ps.y < py + h / 2;
+      const topOverlap = ps.y > py - h / 2;
+      if (bottomOverlap && topOverlap) {
+        if (Math.abs(nx - px) < hw) {
+          ps.vx = 0;
+        }
+      }
+    }
+
+    // Side collision Z
+    if (overlapX && overlapZcur) {
+      const bottomOverlap = ps.y < py + h / 2;
+      const topOverlap = ps.y > py - h / 2;
+      if (bottomOverlap && topOverlap) {
+        if (Math.abs(nz - pz) < hd) {
+          ps.vz = 0;
+        }
+      }
+    }
+  }
+
+  return onBounce;
+}
+
+// ─────────────────────────────────────────────────
+//  GAME LOOP HELPERS
+// ─────────────────────────────────────────────────
+function updateScore() {
+  document.getElementById('scoreDisplay').textContent = `${score} / ${TOTAL_STARS}`;
+  document.getElementById('livesDisplay').textContent = `${lives}`;
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('collectToast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+function checkWin() {
+  if (score >= TOTAL_STARS) {
+    gameRunning = false;
+    setTimeout(() => document.getElementById('win-screen').classList.add('visible'), 600);
+  }
+}
+
+function checkDeath(ps) {
+  if (ps.y < -6) {
+    lives--;
+    updateScore();
+    if (lives <= 0) {
+      lives = 3;
+      score = 0;
+      stars.forEach(s => { s.userData.collected = false; s.visible = true; });
+      updateScore();
+    }
+    respawnPlayer();
+  }
+
+  // Danger zones
+  for (const dz of dangerZones) {
+    const dx = Math.abs(ps.x - dz.position.x);
+    const dz2 = Math.abs(ps.z - dz.position.z);
+    const dy = Math.abs(ps.y - dz.position.y);
+    if (dx < dz.geometry.parameters.width / 2 + 0.2 &&
+        dz2 < dz.geometry.parameters.depth / 2 + 0.2 &&
+        dy < 0.8) {
+      lives--;
+      updateScore();
+      if (lives <= 0) {
+        lives = 3; score = 0;
+        stars.forEach(s => { s.userData.collected = false; s.visible = true; });
+        updateScore();
+      }
+      respawnPlayer();
+      break;
+    }
+  }
+}
+
+function collectStars(ps) {
+  for (const s of stars) {
+    if (s.userData.collected) continue;
+    const dx = Math.abs(ps.x - s.position.x);
+    const dy = Math.abs(ps.y + 0.75 - s.position.y);
+    const dz = Math.abs(ps.z - s.position.z);
+    if (dx < 1 && dy < 1 && dz < 1) {
+      s.userData.collected = true;
+      s.visible = false;
+      score++;
+      showToast('⭐ Star collected!');
+      updateScore();
+      checkWin();
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────
+//  MAIN UPDATE
+// ─────────────────────────────────────────────────
+let lastTime = 0;
+let animTime = 0;
+
+function update(dt) {
+  if (!gameRunning) return;
+
+  animTime += dt;
+  const ps = playerState;
+
+  // Camera rotation input
+  if (keys.camLeft)  cameraAngle += dt * 1.4;
+  if (keys.camRight) cameraAngle -= dt * 1.4;
+
+  // Movement direction based on camera
+  const camDirX = Math.sin(cameraAngle);
+  const camDirZ = Math.cos(cameraAngle);
+  const camRightX = Math.cos(cameraAngle);
+  const camRightZ = -Math.sin(cameraAngle);
+
+  const speed = keys.sprint ? SPEED_SPRINT : SPEED_BASE;
+  let moveX = 0, moveZ = 0;
+
+  if (keys.forward) { moveX += camDirX; moveZ += camDirZ; }
+  if (keys.back)    { moveX -= camDirX; moveZ -= camDirZ; }
+  if (keys.left)    { moveX -= camRightX; moveZ -= camRightZ; }
+  if (keys.right)   { moveX += camRightX; moveZ += camRightZ; }
+
+  const moveMag = Math.sqrt(moveX * moveX + moveZ * moveZ);
+  if (moveMag > 0) {
+    moveX /= moveMag;
+    moveZ /= moveMag;
+    ps.facingAngle = Math.atan2(moveX, moveZ);
+  }
+
+  const friction = ps.onGround ? 0.82 : 0.97;
+  ps.vx = ps.vx * friction + moveX * speed * 0.25;
+  ps.vz = ps.vz * friction + moveZ * speed * 0.25;
+
+  // Clamp horizontal speed
+  const hSpeed = Math.sqrt(ps.vx * ps.vx + ps.vz * ps.vz);
+  if (hSpeed > speed) { ps.vx *= speed / hSpeed; ps.vz *= speed / hSpeed; }
+
+  // Jump
+  if (keys.jumpPressed && ps.onGround) {
+    ps.vy = JUMP_INIT;
+    ps.jumpHeld = 0;
+    keys.jumpPressed = false;
+  }
+
+  if (keys.jump && ps.jumpHeld < JUMP_TIME && ps.vy > 0) {
+    ps.vy += JUMP_EXTRA * dt * (1 - ps.jumpHeld / JUMP_TIME);
+    ps.jumpHeld += dt;
+  }
+  if (!keys.jump) { ps.jumpHeld = JUMP_TIME; }
+
+  // Gravity
+  ps.vy += GRAVITY * dt;
+
+  // Move
+  ps.x += ps.vx * dt;
+  ps.z += ps.vz * dt;
+  ps.y += ps.vy * dt;
+
+  // Collision
+  checkPlatformCollision(ps, dt);
+  collectStars(ps);
+  checkDeath(ps);
+
+  // Update player mesh
+  playerGroup.position.set(ps.x, ps.y, ps.z);
+  playerGroup.rotation.y = ps.facingAngle;
+
+  // Animate limbs
+  const walkSpeed = 8;
+  const walkAmt = ps.onGround && moveMag > 0 ? 0.45 : 0;
+  legs[0].rotation.x = Math.sin(animTime * walkSpeed) * walkAmt;
+  legs[1].rotation.x = -Math.sin(animTime * walkSpeed) * walkAmt;
+  arms[0].rotation.x = -Math.sin(animTime * walkSpeed) * walkAmt * 0.7;
+  arms[1].rotation.x = Math.sin(animTime * walkSpeed) * walkAmt * 0.7;
+
+  // Jump squash/stretch
+  if (!ps.onGround) {
+    const stretchAmt = Math.min(0.3, Math.abs(ps.vy) * 0.02);
+    playerGroup.scale.set(1 - stretchAmt * 0.5, 1 + stretchAmt, 1 - stretchAmt * 0.5);
+  } else {
+    playerGroup.scale.lerp(new THREE.Vector3(1, 1, 1), 0.25);
+  }
+
+  // Animate stars
+  for (const s of stars) {
+    if (!s.userData.collected) {
+      s.rotation.y += dt * 1.5;
+      s.position.y = s.userData.baseY + Math.sin(animTime * 2 + s.position.x) * 0.15;
+    }
+  }
+
+  // Animate bounce pads
+  for (const bp of bouncePads) {
+    bp.scale.y = 1 + Math.sin(animTime * 3) * 0.12;
+  }
+
+  // Camera follows player
+  const targetCamX = ps.x - Math.sin(cameraAngle) * CAMERA_DIST;
+  const targetCamZ = ps.z - Math.cos(cameraAngle) * CAMERA_DIST;
+  const targetCamY = ps.y + CAMERA_HEIGHT;
+  camera.position.x += (targetCamX - camera.position.x) * 0.08;
+  camera.position.y += (targetCamY - camera.position.y) * 0.08;
+  camera.position.z += (targetCamZ - camera.position.z) * 0.08;
+  camera.lookAt(ps.x, ps.y + 0.5, ps.z);
+}
+
+// ─────────────────────────────────────────────────
+//  RENDER LOOP
+// ─────────────────────────────────────────────────
+function animate(time) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((time - lastTime) / 1000, 0.05);
+  lastTime = time;
+  update(dt);
+  renderer.render(scene, camera);
+}
+
+// ─────────────────────────────────────────────────
+//  START / RESTART
+// ─────────────────────────────────────────────────
+function startGame() {
+  document.getElementById('start-screen').style.display = 'none';
+  gameRunning = true;
+  score = 0;
+  lives = 3;
+  updateScore();
+  buildLevel();
+  respawnPlayer();
+  camera.position.set(0, 8, 12);
+  requestAnimationFrame(t => { lastTime = t; animate(t); });
+}
+
+function restartGame() {
+  document.getElementById('win-screen').classList.remove('visible');
+  // Remove old scene objects (platforms, stars, etc.)
+  scene.clear();
+  scene.add(ambientLight); scene.add(sunLight); scene.add(fillLight);
+  scene.add(playerGroup);
+  score = 0;
+  lives = 3;
+  cameraAngle = 0;
+  updateScore();
+  buildLevel();
+  respawnPlayer();
+  gameRunning = true;
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.addEventListener('keydown', e => {
+  if (e.code === 'Enter' || e.code === 'Space') {
+    if (document.getElementById('start-screen').style.display !== 'none') startGame();
+  }
+});
+</script>
+</body>
+</html>
